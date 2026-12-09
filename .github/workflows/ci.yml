@@ -1,0 +1,94 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Tests (Python ${{ matrix.python-version }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.11", "3.13"]
+    defaults:
+      run:
+        working-directory: LawFirm-os-orchestrator
+    steps:
+      - name: Check out the orchestrator
+        uses: actions/checkout@v4
+        with:
+          path: LawFirm-os-orchestrator
+
+      # The full suite includes cross-repo contract tests. They read the
+      # Semantic Substrate from a sibling directory, at the exact commit
+      # pinned in contracts.lock.json, so CI checks the pin and not a moving target.
+      - name: Read the pinned Semantic Substrate commit
+        id: pin
+        run: echo "sha=$(python3 -c "import json; print(json.load(open('contracts.lock.json'))['contract_sha'])")" >> "$GITHUB_OUTPUT"
+
+      - name: Check out the pinned Semantic Substrate (read-only sibling)
+        uses: actions/checkout@v4
+        with:
+          repository: lowelltwong-alt/LawFirm-os-semantic-substrate
+          ref: ${{ steps.pin.outputs.sha }}
+          path: LawFirm-os-semantic-substrate
+          persist-credentials: false
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+          cache-dependency-path: LawFirm-os-orchestrator/pyproject.toml
+
+      - name: Install
+        run: python -m pip install -e ".[dev]"
+
+      - name: Run the full test suite through the policy wrapper
+        run: python scripts/run_full_pytest.py -q
+
+      - name: Run the safety regression check
+        run: python scripts/check_safety.py --stdout json
+
+  quickstart:
+    name: Quickstart from a single clone
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+
+      - name: Install
+        run: python -m pip install -e ".[dev]"
+
+      # No sibling repo here on purpose: this proves the README quickstart
+      # works for someone who cloned only this repository.
+      - name: Run the README quickstart
+        run: python scripts/quickstart_demo.py
+
+      - name: Run the quickstart tests
+        run: python scripts/run_full_pytest.py tests/test_quickstart_demo.py -q
+
+      - name: Upload the synthetic evidence packet
+        uses: actions/upload-artifact@v4
+        with:
+          name: quickstart-evidence-packet
+          path: .lawfirm-os-orchestrator/quickstart/
+          include-hidden-files: true
+          if-no-files-found: error

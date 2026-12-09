@@ -50,6 +50,9 @@ Required manifest fields include `manifest_id`, `manifest_version`, `policy_bund
 - `ENDPOINTS_AND_COMMANDS.md` - current CLI commands and local-only script surfaces.
 - `DATA_FLOW_MAP.md` - current execution-plane data flow.
 - `scripts/run_full_pytest.py` - policy-backed pytest wrapper; direct pytest invocation is blocked.
+- `scripts/quickstart_demo.py` - single-clone quickstart: runs classify-exception in local-fixture mode on synthetic input and verifies the evidence packet hashes; no network, model call, Substrate write, or Lake write.
+- `.github/workflows/ci.yml` - CI: full policy-wrapped pytest suite against the Substrate commit pinned in `contracts.lock.json`, safety check, and single-clone quickstart.
+- `tests/test_quickstart_demo.py` - quickstart demo and packet verification regression coverage.
 - `scripts/run_evals.py` - offline classify-exception eval runner.
 - `scripts/run_shadow_eval.py` - local proposal-only shadow eval runner.
 - `scripts/build_upgrade_proposal.py` - local upgrade proposal packet builder.

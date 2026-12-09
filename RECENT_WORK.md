@@ -1,5 +1,16 @@
 # Recent Work
 
+## Test CI, single-clone quickstart, and plain-language README
+
+- Added `.github/workflows/ci.yml`: runs the policy-wrapped pytest suite and `scripts/check_safety.py` on Python 3.11 and 3.13 against the Semantic Substrate commit pinned in `contracts.lock.json`, and runs the quickstart from a single clone.
+- Added `scripts/quickstart_demo.py` and `tests/test_quickstart_demo.py`: one command that runs `classify-exception` in the existing `local-fixture` mode on synthetic input, re-verifies the evidence packet hashes, and shows that an edited scratch copy is detected.
+- Rewrote the top of `README.md` in plain language with a CI badge; the reference sections and safety boundaries are unchanged.
+- Fixed the README quickstart: the previous command failed on a clean single clone because it read agent-control registries from the sibling Substrate.
+
+Authority boundary: no runtime behavior, schema, route, event class, gate, or contract pin changed. No network call, model call, Substrate write, or Lake write was added.
+
+Validation: `python scripts/run_full_pytest.py` (217 passed with the pinned sibling Substrate), `python scripts/check_safety.py --stdout json`, `python scripts/validate_governance_dependency_map_mirror.py`.
+
 ## Agent-hostile control layer completed
 
 Completed the first mature agent-hostile control layer across LawFirm OS.
