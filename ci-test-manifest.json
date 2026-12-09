@@ -578,6 +578,49 @@
       "full_regression_required": false
     },
     {
+      "test_id": "LawFirm-os-orchestrator.tests.test_quickstart_demo.v1",
+      "language": "python",
+      "framework": "pytest",
+      "artifact_type": "pytest_file",
+      "path": "tests/test_quickstart_demo.py",
+      "runner_command": "python scripts/run_full_pytest.py tests/test_quickstart_demo.py -q",
+      "owning_repo": "LawFirm-os-orchestrator",
+      "owning_plane": "orchestrator",
+      "architecture_surface": [
+        "orchestrator_execution_plane",
+        "repo_local_regression"
+      ],
+      "risk_tier": "medium",
+      "change_classes_covered": [
+        "test_artifact_change",
+        "source_code_change"
+      ],
+      "trigger_patterns": [
+        "tests/test_quickstart_demo.py",
+        "src/**/*.py"
+      ],
+      "markers": [
+        "pytest",
+        "orchestrator"
+      ],
+      "upstream_dependencies": [
+        "LawFirm-os-semantic-substrate"
+      ],
+      "downstream_dependencies": [
+        "LawFirm-os-exceptions-lake-runtime"
+      ],
+      "must_run_when": [
+        "LawFirm-os-orchestrator tests/test_quickstart_demo.py changes",
+        "router selects matching architecture surface"
+      ],
+      "must_not_validate": [
+        "canonical semantic authority outside Semantic Substrate",
+        "promotion authority without governance decision"
+      ],
+      "expected_runtime_seconds": 5,
+      "full_regression_required": false
+    },
+    {
       "test_id": "LawFirm-os-orchestrator.tests.test_research_radar.v1",
       "language": "python",
       "framework": "pytest",

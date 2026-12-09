@@ -34,6 +34,21 @@ Important controls:
 - `runtime-safe` remains guarded by explicit configuration and fail-closed tests.
 - real client or matter data fails the synthetic gate.
 
+### quickstart demo script
+
+```powershell
+python scripts/quickstart_demo.py
+```
+
+Purpose: run `classify-exception` on the bundled synthetic event with `--agent-control-source local-fixture` and `--lake-mode disabled`, then re-verify every evidence packet file hash and show that an edited scratch copy is detected.
+
+Important controls:
+
+- works from a single clone; it does not read the sibling Semantic Substrate.
+- writes only under `.lawfirm-os-orchestrator/quickstart` (or `--out`).
+- no network call, model call, Substrate write, or Lake write.
+- fixture-only output is demo evidence, not canonical authority.
+
 ### classify-autonomy
 
 ```powershell

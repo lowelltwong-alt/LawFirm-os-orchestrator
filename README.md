@@ -1,8 +1,141 @@
 # LawFirm OS Orchestrator
 
-Canonical machine name: `LawFirm-os-orchestrator`. Human label: Law Firm OS Orchestrator. Plane: execution. Consumes the substrate `LawFirm-os-semantic-substrate` read-only via the canonical orchestrator manifest at `manifests/contract_manifest.v1.json`. For sibling-repo names and authority order across repos, see the substrate's `governance/CROSS_REPO_MAP.md` and this repo's `docs/CANONICAL_ROUTE_MAPPING.md`.
+[![CI](https://github.com/lowelltwong-alt/LawFirm-os-orchestrator/actions/workflows/ci.yml/badge.svg)](https://github.com/lowelltwong-alt/LawFirm-os-orchestrator/actions/workflows/ci.yml)
+![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue)
+![Synthetic data only](https://img.shields.io/badge/data-synthetic%20only-success)
 
-Contract-governed orchestration for law-firm AI systems — not an agent swarm demo.
+**An AI workflow engine for law firms where every model output is a proposal, every step is gated, and every run leaves a tamper-evident evidence packet a human can audit.**
+
+Most agent demos show what a model can do. This project is about what a model is *allowed* to do, and how you prove afterwards what it actually did. In legal work an unexplained answer is a liability, so the orchestrator is built around three rules:
+
+1. **The model proposes, it never decides.** Output must fit a strict schema and an allowlist of routes that the orchestrator does not own and cannot invent.
+2. **The run fails closed.** If the pinned contract drifts, an agent identity or prompt hash does not check out, or the data is not marked synthetic, the run stops with a reason code.
+3. **Every run produces evidence.** Inputs, the request, the response, each gate decision, and the contract pin are written to a local packet whose files are hashed into a manifest.
+
+Everything here runs locally on synthetic data. There are no live model calls, no network calls, and no real client or matter data. The classifier is a deterministic mock on purpose: the subject of this repo is the control system around the model, which is the part that has to be right before a real model is plugged in.
+
+## Quickstart
+
+One clone, about a minute, Python 3.11 or newer:
+
+```bash
+git clone https://github.com/lowelltwong-alt/LawFirm-os-orchestrator.git
+cd LawFirm-os-orchestrator
+python -m pip install -e ".[dev]"
+python scripts/quickstart_demo.py
+```
+
+The demo classifies one synthetic event, builds its evidence packet, re-verifies every file hash, then edits one file in a scratch copy to show that tampering is caught:
+
+```text
+1. Input: one synthetic exception event
+   id:       syn-2026-0001
+   summary:  Synthetic workflow escalation example
+   facts:    deadline reminder failed; approval not present
+
+2. Proposal from the deterministic mock classifier (a proposal, never a decision)
+   route:        route.workflow_escalation.v1
+   event class:  workflow_escalation
+   severity:     medium
+   confidence:   0.9
+   human review required: yes
+
+3. Gates the run had to pass
+   [pass] AgentIdentityGate (agent_identity_ok)
+   [pass] RevocationGate (revocation_ok)
+   [pass] ToolAuthorityGate (tool_authority_ok)
+   [pass] PromptIntegrityGate (prompt_integrity_ok)
+   [pass] route_registry_check
+   [pass] route_event_pair_check
+   [pass] evidence_completeness
+
+5. Evidence packet
+   directory:    .lawfirm-os-orchestrator/quickstart/runs/run_.../evidence
+   files:        15 hashed files plus manifest.json
+
+6. Integrity
+   Re-hashed every file against manifest.json: all match.
+   Edited classification_result.json in a scratch copy and re-verified: tampering detected.
+```
+
+Open `packet.json` in the printed directory to read the full record. The demo uses the bundled fixture copy of the contract (`--agent-control-source local-fixture`), which is why it needs no other repository.
+
+## How a run works
+
+```mermaid
+flowchart LR
+    A[Synthetic event] --> C[Load pinned contract<br/>and verify its hash]
+    C --> B{Synthetic-only<br/>policy gate}
+    B --> D{Identity, revocation,<br/>tool authority,<br/>prompt integrity gates}
+    D --> E[Mock classifier<br/>returns a proposal]
+    E --> F{Strict schema and<br/>route allowlist checks}
+    F --> G[Append-only<br/>JSONL ledger]
+    G --> H[Evidence packet<br/>with hashed manifest]
+    C -. fail .-> X[Stop with a reason code]
+    B -. fail .-> X
+    D -. fail .-> X
+    F -. fail .-> X
+```
+
+The "contract" is the list of valid routes, event classes, prompts, and tool permissions. It lives in a separate repository, [LawFirm-os-semantic-substrate](https://github.com/lowelltwong-alt/LawFirm-os-semantic-substrate), and this repo pins one exact commit of it in `contracts.lock.json`. The orchestrator reads that contract and can never write to it, so the code that executes work cannot quietly redefine what the work means.
+
+| Where | What it does |
+| --- | --- |
+| `src/lawfirm_os_orchestrator/commands/` | CLI commands, starting with `classify-exception` |
+| `src/lawfirm_os_orchestrator/policy/` and `security/` | The gates: identity, revocation, tool authority, prompt integrity |
+| `src/lawfirm_os_orchestrator/substrate/` | Read-only contract loading and hash-lock validation |
+| `src/lawfirm_os_orchestrator/evidence/` and `ledger/` | Evidence packets and the append-only run ledger |
+| `src/lawfirm_os_orchestrator/autonomy/` and `harness/` | Red/yellow/green authority decisions for proposed actions |
+| `evals/` | Offline, deterministic evals with gold labels |
+| `tests/` | 217 tests, including safety regressions that try to break the gates |
+
+## Tests
+
+CI runs on every push and pull request, on Python 3.11 and 3.13. It also runs the quickstart from a single clone and uploads the resulting evidence packet as a build artifact.
+
+The full suite includes cross-repo contract tests, so it needs the contract repository checked out next to this one at the pinned commit:
+
+```bash
+# from the directory that contains LawFirm-os-orchestrator
+git clone https://github.com/lowelltwong-alt/LawFirm-os-semantic-substrate.git
+git -C LawFirm-os-semantic-substrate checkout "$(python -c "import json; print(json.load(open('LawFirm-os-orchestrator/contracts.lock.json'))['contract_sha'])")"
+
+cd LawFirm-os-orchestrator
+python scripts/run_full_pytest.py
+python scripts/check_safety.py --stdout json
+```
+
+Use `python scripts/run_full_pytest.py` for full or focused pytest runs, for example `python scripts/run_full_pytest.py tests/test_quickstart_demo.py -q`. Direct pytest invocation is blocked by `config/validation-runtime-policy.yaml` so local and agent validation always gets the required 3600 second timeout ceiling.
+
+The underlying command the demo wraps can also be run directly:
+
+```bash
+python -m lawfirm_os_orchestrator classify-exception \
+  --input examples/synthetic_exception_event.json \
+  --substrate tests/fixtures/substrate \
+  --agent-control-source local-fixture \
+  --lake-mode disabled \
+  --stdout json
+```
+
+Without `--agent-control-source local-fixture` the command reads prompt, tool, and endpoint permissions from the sibling contract repository and fails closed if it is not there.
+
+## What else is in here
+
+Beyond the core classify-and-prove path, the repo contains later slices that follow the same rules:
+
+- **Autonomy gate and harness selection.** A proposed action gets a red, yellow, or green authority decision, a hardness score, and a harness plan. Risk color controls authority, hardness controls how much checking is applied, and leverage controls priority.
+- **Green-lane watcher.** Green (pre-approved) lanes are conditional. New signals can downgrade a lane to yellow or red, and only a human can restore green.
+- **Inert task packets.** Build instructions are compiled for human review and are never executed by the tool.
+- **Intake owner-review packets.** Synthetic intake, budget, and carrier-rejection workflows are packaged for attorney review with no write authority.
+
+The rest of this README is the detailed reference for those surfaces and for the governance rules contributors and AI agents must follow. `AI_WORK_START_HERE.md` is the entry point for AI-assisted work.
+
+---
+
+# Reference
+
+Canonical machine name: `LawFirm-os-orchestrator`. Human label: Law Firm OS Orchestrator. Plane: execution. Consumes the substrate `LawFirm-os-semantic-substrate` read-only via the canonical orchestrator manifest at `manifests/contract_manifest.v1.json`. For sibling-repo names and authority order across repos, see the substrate's `governance/CROSS_REPO_MAP.md` and this repo's `docs/CANONICAL_ROUTE_MAPPING.md`.
 
 The MVP is a synthetic-only, local-first, contract-locked evidence-packet factory.
 
@@ -45,20 +178,6 @@ green-lane passport
 Green lanes are conditional. Signals may downgrade green to yellow or red, but agents may not restore green authority.
 
 PR04 adds inert Codex task packet generation. Packets compress iteration context into local build instructions, but they do not execute Codex, Git, patches, tests, tools, models, network calls, Substrate writes, or Exception Lake writes.
-
-## Quickstart
-
-```bash
-python -m pip install -e ".[dev]"
-python scripts/run_full_pytest.py
-python -m lawfirm_os_orchestrator classify-exception \
-  --input examples/synthetic_exception_event.json \
-  --substrate tests/fixtures/substrate \
-  --lake-mode disabled \
-  --stdout json
-```
-
-Use `python scripts/run_full_pytest.py` for full or focused pytest runs. Direct pytest invocation is blocked by `config/validation-runtime-policy.yaml` so local and agent validation always gets the required 3600 second timeout ceiling.
 
 ## Safety boundaries
 
